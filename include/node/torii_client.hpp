@@ -1,5 +1,8 @@
 #pragma once
 
+#include <mutex>
+#include <vector>
+
 #include "dojo/dojo.hpp"
 #include "godot_cpp/classes/node.hpp"
 #include "ref_counted/dojo_utilities/callback.hpp"
@@ -28,6 +31,11 @@ class ToriiClient : public Node
 {
     GDCLASS(ToriiClient, Node)
     std::shared_ptr<dojo::ToriiClient> client;
+    /// Ended with this node. Subscribing can happen on any thread.
+    mutable std::vector<uint64_t> subscriptions;
+    mutable std::mutex subscriptions_mutex;
+    void remember_subscription(uint64_t id) const;
+    void end_subscriptions() const;
 
 public:
     ToriiClient();

@@ -22,10 +22,28 @@
 using namespace godot;
 
 ToriiClient::ToriiClient() {}
-ToriiClient::~ToriiClient() {}
+ToriiClient::~ToriiClient() { end_subscriptions(); }
+
+void ToriiClient::remember_subscription(uint64_t id) const {
+    const std::lock_guard<std::mutex> lock(subscriptions_mutex);
+    subscriptions.push_back(id);
+}
+
+void ToriiClient::end_subscriptions() const {
+    const std::lock_guard<std::mutex> lock(subscriptions_mutex);
+    for (const uint64_t id : subscriptions) {
+        try {
+            client->cancel_subscription(id);
+        } catch (const std::exception&) {
+            // It was cancelled before.
+        }
+    }
+    subscriptions.clear();
+}
 
 bool ToriiClient::connect(const String& torii_url, int64_t max_message_size) {
     try {
+        end_subscriptions(); // the previous client's
         CharString url = torii_url.utf8();
         if (max_message_size == -1) {
             client = dojo::ToriiClient::init(url.get_data());
@@ -665,6 +683,7 @@ uint64_t ToriiClient::subscribe_entity_updates(const Ref<DojoClause> &clause, co
         }
 
         uint64_t id = client->subscribe_entity_updates(c, wa, callback->create_entity_callback());
+        remember_subscription(id);
         Logger::success("Subscribed to entity updates. ID: ", id);
         return id;
     } catch (const std::exception& e) {
@@ -696,6 +715,7 @@ uint64_t ToriiClient::subscribe_event_updates(const Array &keys, const Ref<DojoC
             }
         }
         uint64_t id = client->subscribe_event_updates(k, callback->create_event_callback());
+        remember_subscription(id);
         Logger::success("Subscribed to event updates. ID: ", id);
         return id;
     } catch (const std::exception& e) {
@@ -741,6 +761,7 @@ uint64_t ToriiClient::subscribe_token_balance_updates(const PackedStringArray &c
         for (const auto& s : tids_store) tids.push_back(s.c_str());
 
         uint64_t id = client->subscribe_token_balance_updates(ca, aa, tids, callback->create_token_balance_callback());
+        remember_subscription(id);
         Logger::success("Subscribed to token balance updates. ID: ", id);
         return id;
     } catch (const std::exception& e) {
@@ -777,6 +798,7 @@ uint64_t ToriiClient::subscribe_token_updates(const PackedStringArray &contract_
         for (const auto& s : tids_store) tids.push_back(s.c_str());
 
         uint64_t id = client->subscribe_token_updates(ca, tids, callback->create_token_callback());
+        remember_subscription(id);
         Logger::success("Subscribed to token updates. ID: ", id);
         return id;
     } catch (const std::exception& e) {
@@ -844,6 +866,7 @@ uint64_t ToriiClient::subscribe_transaction_updates(const Dictionary &filter, co
             f = tf;
         }
         uint64_t id = client->subscribe_transaction_updates(f, callback->create_transaction_callback());
+        remember_subscription(id);
         Logger::success("Subscribed to transaction updates. ID: ", id);
         return id;
     } catch (const std::exception& e) {

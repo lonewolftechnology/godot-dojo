@@ -3,6 +3,8 @@
 #include "dojo/dojo.hpp"
 #include "godot_cpp/classes/ref_counted.hpp"
 
+#include "tools/shutdown_gate.hpp"
+
 using namespace godot;
 
 class DojoCallback : public RefCounted
@@ -29,22 +31,38 @@ public:
     // Adaptador genérico (Template)
     template <typename TInterface, typename TData, typename F>
     class CallbackAdapter : public TInterface {
-        Callable update_cb;
-        Callable error_cb;
+        struct Callables {
+            Callable update;
+            Callable error;
+        };
+        Callables *callables;
         F converter;
 
     public:
-        CallbackAdapter(Callable u, Callable e, F c) : update_cb(u), error_cb(e), converter(c) {}
+        CallbackAdapter(Callable u, Callable e, F c) : callables(new Callables{u, e}), converter(c) {}
+        CallbackAdapter(const CallbackAdapter &) = delete;
+        CallbackAdapter &operator=(const CallbackAdapter &) = delete;
+
+        // All of these run on the Rust libraries' threads, also while Godot quits: see ShutdownGate.
+
+        ~CallbackAdapter() override {
+            const ShutdownGate::Pass pass;
+            if (pass) {
+                delete callables;
+            }
+        }
 
         void on_update(const TData &data) override {
-            if (update_cb.is_valid()) {
-                update_cb.call_deferred(converter(data));
+            const ShutdownGate::Pass pass;
+            if (pass && callables->update.is_valid()) {
+                callables->update.call_deferred(converter(data));
             }
         }
 
         void on_error(const std::string &error) override {
-            if (error_cb.is_valid()) {
-                error_cb.call_deferred(String(error.c_str()));
+            const ShutdownGate::Pass pass;
+            if (pass && callables->error.is_valid()) {
+                callables->error.call_deferred(String(error.c_str()));
             }
         }
     };

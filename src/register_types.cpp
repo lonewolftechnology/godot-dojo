@@ -28,6 +28,8 @@
 #include "ref_counted/dojo_utilities/big_int/u256.hpp"
 #include "tools/godot_helper.hpp"
 #include "tools/controller_helper.h"
+#include "tools/shutdown_gate.hpp"
+#include "tools/stay_loaded.hpp"
 #include "tools/http_pinger.hpp"
 
 #include "ref_counted/queries/achievement.hpp"
@@ -102,6 +104,7 @@ void initialize_godotdojo_module(ModuleInitializationLevel p_level) {
 }
 
 void uninitialize_godotdojo_module(ModuleInitializationLevel p_level) {
+    ShutdownGate::close();
     if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
         EditorPlugins::remove_by_type<DojoEditorPlugin>();
     }
@@ -113,6 +116,8 @@ GDExtensionBool GDE_EXPORT godotdojo_library_init(GDExtensionInterfaceGetProcAdd
                                               GDExtensionClassLibraryPtr p_library,
                                               GDExtensionInitialization *r_initialization) {
     GDExtensionBinding::InitObject init_obj(p_get_proc_address, p_library, r_initialization);
+
+    stay_loaded();
 
     init_obj.register_initializer(initialize_godotdojo_module);
     init_obj.register_terminator(uninitialize_godotdojo_module);
