@@ -3,14 +3,18 @@
 
 use std::ffi::{c_char, CStr, CString};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
-use starknet::accounts::{Account as _, ExecutionEncoding, SingleOwnerAccount};
-use starknet::core::types::{BlockId, BlockTag, Call, Felt};
+use starknet::accounts::{Account as _, ConnectedAccount as _, ExecutionEncoding, SingleOwnerAccount};
+use starknet::core::types::{BlockId, BlockTag, Call, ExecutionResult, Felt};
 use starknet::core::utils::get_selector_from_name;
 use starknet::providers::jsonrpc::{HttpTransport, JsonRpcClient};
 use starknet::providers::{Provider, Url};
 use starknet::signers::{LocalWallet, SigningKey};
 use tokio::runtime::Runtime;
+
+const RECEIPT_POLL: Duration = Duration::from_millis(20);
+const RECEIPT_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct GdAccount {
     inner: SingleOwnerAccount<JsonRpcClient<HttpTransport>, LocalWallet>,
@@ -60,11 +64,38 @@ impl GdAccount {
         Ok(Self { inner, chain_id })
     }
 
+    /// Sends the calls and waits for their transaction to run: the next one is checked against
+    /// the chain's state when it is sent, so it has to see what this one did.
     fn execute(&self, calls: Vec<Call>) -> Result<Felt, String> {
-        runtime()
-            .block_on(self.inner.execute_v3(calls).send())
-            .map(|r| r.transaction_hash)
-            .map_err(|e| format!("Execution error: {e}"))
+        runtime().block_on(async {
+            let hash = self
+                .inner
+                .execute_v3(calls)
+                .send()
+                .await
+                .map_err(|e| format!("Execution error: {e}"))?
+                .transaction_hash;
+            let deadline = Instant::now() + RECEIPT_TIMEOUT;
+            while Instant::now() < deadline {
+                // Any error is "not yet": a node that doesn't know the hash, or a lost request.
+                if let Ok(found) = self.inner.provider().get_transaction_receipt(hash).await {
+                    return outcome(hash, found.receipt.execution_result());
+                }
+                tokio::time::sleep(RECEIPT_POLL).await;
+            }
+            // Sent, and it may still run.
+            Ok(hash)
+        })
+    }
+}
+
+/// A transaction can pass the check when it is sent and still fail when it runs.
+fn outcome(hash: Felt, result: &ExecutionResult) -> Result<Felt, String> {
+    match result {
+        ExecutionResult::Succeeded => Ok(hash),
+        ExecutionResult::Reverted { reason } => {
+            Err(format!("Execution error: TransactionExecutionError: {hash:#x} reverted: {reason}"))
+        }
     }
 }
 
@@ -127,7 +158,8 @@ pub unsafe extern "C" fn gd_account_chain_id(account: *const GdAccount) -> *mut 
     to_c(format!("{:#x}", unsafe { &*account }.chain_id))
 }
 
-/// Signs and sends the calls as one transaction. Returns its hash, or null on failure.
+/// Signs and sends the calls as one transaction and waits for it to run (10 s at most). Returns
+/// its hash, or null on failure.
 #[no_mangle]
 pub unsafe extern "C" fn gd_account_execute(
     account: *const GdAccount,
@@ -175,6 +207,15 @@ mod tests {
         assert_eq!(c.to, Felt::from(16));
         assert_eq!(c.selector, get_selector_from_name("transfer").unwrap());
         assert_eq!(c.calldata, vec![Felt::from(1), Felt::from(255)]);
+    }
+
+    #[test]
+    fn a_transaction_that_reverts_is_an_error_with_its_reason() {
+        let hash = Felt::from(0xabc);
+        assert_eq!(outcome(hash, &ExecutionResult::Succeeded), Ok(hash));
+        let reverted = ExecutionResult::Reverted { reason: "('TooFar')".into() };
+        let e = outcome(hash, &reverted).unwrap_err();
+        assert!(e.contains("TransactionExecutionError") && e.contains("'TooFar'"), "{e}");
     }
 
     #[test]

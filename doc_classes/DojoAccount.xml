@@ -29,7 +29,7 @@
 			<return type="String" />
 			<param index="0" name="calls" type="Dictionary[]" />
 			<description>
-				Sends the calls as one transaction. Each has [code]contract_address[/code], [code]entrypoint[/code] and [code]calldata[/code], as in [method DojoSessionAccount.execute]. Returns the transaction hash ([code]0x...[/code]), or the error's text.
+				Sends the calls as one transaction and waits for it to run, for 10 seconds at most. Each has [code]contract_address[/code], [code]entrypoint[/code] and [code]calldata[/code], as in [method DojoSessionAccount.execute]. Returns the transaction hash ([code]0x...[/code]), or the error's text.
 			</description>
 		</method>
 		<method name="execute_single" qualifiers="const">
