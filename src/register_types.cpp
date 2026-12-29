@@ -13,6 +13,7 @@
 #include "node/torii_client.hpp"
 #include "node/dojo_controller.hpp"
 #include "node/dojo_session_account.hpp"
+#include "node/dojo_account.hpp"
 #include "ref_counted/controller_utilities/dojo_owner.hpp"
 
 #include "ref_counted/query_builder.hpp"
@@ -54,6 +55,7 @@ void initialize_godotdojo_module(ModuleInitializationLevel p_level) {
         // Controller
         GDREGISTER_CLASS(DojoController);
         GDREGISTER_CLASS(DojoSessionAccount);
+        GDREGISTER_CLASS(DojoAccount);
         GDREGISTER_CLASS(DojoOwner);
 
         // Utilities

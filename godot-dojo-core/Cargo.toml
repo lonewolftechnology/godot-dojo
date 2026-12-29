@@ -18,6 +18,11 @@ dojo-uniffi = { git = "https://github.com/dannroda/dojo.c", rev = "cc89def" }
 #cairo-lang-starknet-classes = "=2.15.0"
 #wasm-bindgen-futures = "=0.4.63"
 
+# DojoAccount (src/account.rs). The same versions controller-uniffi resolves to.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+starknet = "0.17"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
+
 [build-dependencies]
 dojo-uniffi = { git = "https://github.com/dannroda/dojo.c", rev = "cc89def", artifact = "bin:uniffi-bindgen-cpp" }
 #dojo-uniffi = { path = "../../dojo.c/crates/uniffi", artifact = "bin:uniffi-bindgen-cpp" }

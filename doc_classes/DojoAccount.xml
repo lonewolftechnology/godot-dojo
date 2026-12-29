@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="DojoAccount" inherits="Node" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		A plain Starknet account: an address and its private key.
+	</brief_description>
+	<description>
+		Signs transactions locally, with no browser login. Meant for local chains, bots and automated tests, such as with Katana's predeployed accounts. For players, use [DojoSessionAccount]: a private key shipped with a game or saved in the clear isn't safe.
+		[method create] and [method execute] wait for the node, so call them from a thread if the game shouldn't stall. Not available in web builds.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="close">
+			<return type="void" />
+			<description>
+				Forgets the account and its key.
+			</description>
+		</method>
+		<method name="create">
+			<return type="bool" />
+			<param index="0" name="rpc_url" type="String" />
+			<param index="1" name="private_key" type="String" />
+			<param index="2" name="address" type="String" />
+			<description>
+				Connects to the node at [param rpc_url] and sets the account up. Returns whether it worked. The account must already be deployed.
+			</description>
+		</method>
+		<method name="execute" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="calls" type="Dictionary[]" />
+			<description>
+				Sends the calls as one transaction. Each has [code]contract_address[/code], [code]entrypoint[/code] and [code]calldata[/code], as in [method DojoSessionAccount.execute]. Returns the transaction hash ([code]0x...[/code]), or the error's text.
+			</description>
+		</method>
+		<method name="execute_single" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="contract_address" type="String" />
+			<param index="1" name="entrypoint" type="String" />
+			<param index="2" name="calldata" type="Array" />
+			<description>
+				Like [method execute], with a single call.
+			</description>
+		</method>
+		<method name="get_address" qualifiers="const">
+			<return type="String" />
+			<description>
+				The account's address, padded to 64 digits as Torii writes it.
+			</description>
+		</method>
+		<method name="get_chain_id" qualifiers="const">
+			<return type="String" />
+			<description>
+				The node's chain id, as a hexadecimal felt.
+			</description>
+		</method>
+		<method name="is_valid" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Whether [method create] worked.
+			</description>
+		</method>
+	</methods>
+</class>

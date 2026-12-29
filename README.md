@@ -24,6 +24,7 @@
 -   **Blockchain subscriptions:** Create and manage event/entity subscriptions from Godot.
 -   **Rust & C++ core:** High-performance native integration.
 -   **Advanced Data Types:** Full support for `BigInt` (I128, U128, U256), `Felt`, and other Cairo types with seamless Godot Variant conversion.
+-   **Local Accounts:** `DojoAccount` signs with an address and private key, for local chains, bots and tests.
 -   **Session Management:** Robust `DojoSessionAccount` and `DojoController` for managing user sessions and signing transactions.
 -   **Editor Tools:** Integrated tools menu for checking updates and managing project settings.
 -   **Pluggable demo:** Includes a simple demo scene showcasing basic usage.

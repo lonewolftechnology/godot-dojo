@@ -1214,7 +1214,7 @@ dependencies = [
 [[package]]
 name = "controller-uniffi"
 version = "0.1.0"
-source = "git+https://github.com/dannroda/controller.c?rev=428c8ef#428c8efccc4ae3c2a1d7ea05895489e213ac67da"
+source = "git+https://github.com/dannroda/controller.c?rev=0479b6e#0479b6eeae4ee8e48fb20b7d9cc5b0af6fc37c92"
 dependencies = [
  "account_sdk",
  "anyhow",
@@ -1557,7 +1557,7 @@ dependencies = [
 [[package]]
 name = "dojo-core"
 version = "1.8.3"
-source = "git+https://github.com/dannroda/dojo.c?rev=cac318a#cac318ad152689446cb33a88e43fb11087650b41"
+source = "git+https://github.com/dannroda/dojo.c?rev=cc89def#cc89defad369bc9673ba66abdd22e90141e3ccd7"
 dependencies = [
  "anyhow",
  "dojo-types",
@@ -1596,7 +1596,7 @@ dependencies = [
 [[package]]
 name = "dojo-uniffi"
 version = "1.8.3"
-source = "git+https://github.com/dannroda/dojo.c?rev=cac318a#cac318ad152689446cb33a88e43fb11087650b41"
+source = "git+https://github.com/dannroda/dojo.c?rev=cc89def#cc89defad369bc9673ba66abdd22e90141e3ccd7"
 dependencies = [
  "anyhow",
  "axum 0.8.6",
@@ -2115,6 +2115,8 @@ dependencies = [
  "cargo_metadata 0.23.0",
  "controller-uniffi",
  "dojo-uniffi",
+ "starknet",
+ "tokio",
 ]
 
 [[package]]

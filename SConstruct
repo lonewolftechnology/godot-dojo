@@ -399,9 +399,9 @@ if platform == "macos":
 # Enable C++ exceptions for try/catch blocks
 if env["platform"] == "windows" and not env.get("use_mingw"):
     # For MSVC
-    # Use /std:c++17 to avoid issues with std::uniform_int_distribution
-    # and char types in C++20.
-    env.Append(CXXFLAGS=['/EHsc', '/std:c++17'])
+    # The generated bindings use designated initializers, which MSVC only takes in C++20 (GCC and
+    # Clang take them in C++17 too). __cplusplus must say so, or the bindings redefine std::endian.
+    env.Append(CXXFLAGS=['/EHsc', '/std:c++20', '/Zc:__cplusplus', '/Zc:char8_t-'])
 else:
     # For GCC/Clang
     # Using C++17 for consistency and to avoid breaking changes from C++20.
