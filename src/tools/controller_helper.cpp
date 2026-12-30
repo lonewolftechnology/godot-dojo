@@ -1,7 +1,9 @@
 #include "tools/controller_helper.h"
 #include "tools/godot_helper.hpp"
 #include "godot_cpp/classes/ref_counted.hpp"
+#include "godot_cpp/classes/json.hpp"
 #include "godot_cpp/classes/os.hpp"
+#include <algorithm>
 #include <iomanip>
 #include <sstream>
 #include <random>
@@ -301,36 +303,75 @@ controller::SessionPolicies ControllerHelper::to_c_policies(const Dictionary& po
 
 String ControllerHelper::create_session_registration_url(const String &private_key, const Dictionary &policies, const String &rpc_url, const String &preset)
 {
-    controller::SessionPolicies c_policies = to_c_policies(policies);
-    std::optional<std::string> c_preset;
-    if (!preset.is_empty()) {
-        c_preset = preset.utf8().get_data();
+    return create_session_registration_url_with_urls(private_key, policies, rpc_url, "https://x.cartridge.gg", "https://api.cartridge.gg", preset);
+}
+
+// The link that the library sends to Cartridge's shortener. Its policies are in the same order there,
+// since the session's hash depends on it.
+static String long_session_url(const controller::SessionPolicies& policies, const String& private_key, const String& rpc_url, const String& keychain_url, const String& preset)
+{
+    std::vector<std::pair<String, String>> entries;
+    for (const auto& policy : policies.policies)
+    {
+        const String address = String(policy->contract_address.c_str()).to_lower().trim_prefix("0x");
+        entries.emplace_back("0x" + address.lpad(64, "0"), String(policy->entrypoint.c_str()));
+    }
+    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) return a.first < b.first;
+        const String a_lower = a.second.to_lower();
+        const String b_lower = b.second.to_lower();
+        return a_lower != b_lower ? a_lower < b_lower : a.second < b.second;
+    });
+
+    Array list;
+    for (const auto& [target, method] : entries)
+    {
+        Dictionary entry;
+        entry["target"] = target;
+        entry["method"] = method;
+        list.append(entry);
     }
 
-    std::string result = controller::create_session_registration_url(
-        private_key.utf8().get_data(),
-        c_policies,
-        rpc_url.utf8().get_data(),
-        c_preset
-    );
-    return {result.c_str()};
+    String url = keychain_url.trim_suffix("/") + "/session?public_key=" + ControllerHelper::get_public_key(private_key)
+        + "&policies=" + JSON::stringify(list, "", false).uri_encode() + "&rpc_url=" + rpc_url.uri_encode();
+    if (!preset.is_empty())
+    {
+        url += "&preset=" + preset.uri_encode();
+    }
+    return url;
 }
 
 String ControllerHelper::create_session_registration_url_with_urls(const String &private_key, const Dictionary &policies, const String &rpc_url, const String &keychain_url, const String &cartridge_api_url, const String &preset)
 {
-    controller::SessionPolicies c_policies = to_c_policies(policies);
     std::optional<std::string> c_preset;
     if (!preset.is_empty()) {
         c_preset = preset.utf8().get_data();
     }
 
-    std::string result = controller::create_session_registration_url_with_urls(
-        private_key.utf8().get_data(),
-        c_policies,
-        rpc_url.utf8().get_data(),
-        keychain_url.utf8().get_data(),
-        cartridge_api_url.utf8().get_data(),
-        c_preset
-    );
-    return {result.c_str()};
+    try
+    {
+        const controller::SessionPolicies c_policies = to_c_policies(policies);
+        try
+        {
+            return {controller::create_session_registration_url_with_urls(
+                private_key.utf8().get_data(),
+                c_policies,
+                rpc_url.utf8().get_data(),
+                keychain_url.utf8().get_data(),
+                cartridge_api_url.utf8().get_data(),
+                c_preset
+            ).c_str()};
+        }
+        catch (const controller::controller_error::NetworkError& e)
+        {
+            // Only the shortener needs the network, and the whole link works as well.
+            Logger::warning("Session URL not shortened:", e.what());
+            return long_session_url(c_policies, private_key, rpc_url, keychain_url, preset);
+        }
+    }
+    catch (const std::exception& e)
+    {
+        Logger::error("create_session_registration_url failed:", e.what());
+        return "";
+    }
 }
