@@ -5,19 +5,24 @@ use std::ffi::{c_char, CStr, CString};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use starknet::accounts::{Account as _, ConnectedAccount as _, ExecutionEncoding, SingleOwnerAccount};
-use starknet::core::types::{BlockId, BlockTag, Call, ExecutionResult, Felt};
+use starknet::accounts::{
+    Account as _, AccountFactory as _, ConnectedAccount as _, ExecutionEncoding,
+    OpenZeppelinAccountFactory, SingleOwnerAccount,
+};
+use starknet::core::types::{BlockId, BlockTag, Call, ExecutionResult, Felt, StarknetError};
 use starknet::core::utils::get_selector_from_name;
 use starknet::providers::jsonrpc::{HttpTransport, JsonRpcClient};
-use starknet::providers::{Provider, Url};
+use starknet::providers::{Provider, ProviderError, Url};
 use starknet::signers::{LocalWallet, SigningKey};
 use tokio::runtime::Runtime;
 
 const RECEIPT_POLL: Duration = Duration::from_millis(20);
 const RECEIPT_TIMEOUT: Duration = Duration::from_secs(10);
 
+type Node = JsonRpcClient<HttpTransport>;
+
 pub struct GdAccount {
-    inner: SingleOwnerAccount<JsonRpcClient<HttpTransport>, LocalWallet>,
+    inner: SingleOwnerAccount<Node, LocalWallet>,
     chain_id: Felt,
 }
 
@@ -48,20 +53,51 @@ fn felt(name: &str, value: &str) -> Result<Felt, String> {
 
 impl GdAccount {
     fn connect(rpc_url: &str, private_key: &str, address: &str) -> Result<Self, String> {
-        let key = felt("private key", private_key)?;
+        let signer = wallet(private_key)?;
         let address = felt("address", address)?;
-        let url = Url::parse(rpc_url).map_err(|e| format!("Invalid input: RPC URL: {e}"))?;
-        let provider = JsonRpcClient::new(HttpTransport::new(url));
-        let chain_id = runtime()
-            .block_on(provider.chain_id())
-            .map_err(|e| format!("Network error: {e}"))?;
-        let signer = LocalWallet::from(SigningKey::from_secret_scalar(key));
+        let (provider, chain_id) = node(rpc_url)?;
+        Ok(Self::new(provider, signer, address, chain_id))
+    }
+
+    /// The account of this key: always the same address for the same key and class. Deploys it if
+    /// it isn't on the chain yet. The class's constructor has to take just the public key.
+    fn open(rpc_url: &str, private_key: &str, class_hash: &str) -> Result<Self, String> {
+        let signer = wallet(private_key)?;
+        let class_hash = felt("class hash", class_hash)?;
+        let (provider, chain_id) = node(rpc_url)?;
+        let address = runtime().block_on(async {
+            let mut factory =
+                OpenZeppelinAccountFactory::new(class_hash, chain_id, signer.clone(), &provider)
+                    .await
+                    .map_err(|e| format!("Execution error: {e}"))?;
+            factory.set_block_id(BlockId::Tag(BlockTag::PreConfirmed));
+            // The public key is the salt too, so it alone decides the address.
+            let deployment = factory.deploy_v3(factory.calldata()[0]);
+            let address = deployment.address();
+            if is_deployed(&provider, address).await? {
+                return Ok(address);
+            }
+            let sent = deployment.send().await;
+            let result = match sent {
+                Ok(sent) => wait(&provider, sent.transaction_hash).await.map(|_| address),
+                Err(e) => Err(format!("Execution error: {e}")),
+            };
+            // Another game with the same key can have deployed it meanwhile.
+            match result {
+                Err(e) if !is_deployed(&provider, address).await? => Err(e),
+                _ => Ok(address),
+            }
+        })?;
+        Ok(Self::new(provider, signer, address, chain_id))
+    }
+
+    fn new(provider: Node, signer: LocalWallet, address: Felt, chain_id: Felt) -> Self {
         let mut inner =
             SingleOwnerAccount::new(provider, signer, address, chain_id, ExecutionEncoding::New);
         // Nonces count the transactions of the block being built, so calls can follow each other
         // without waiting for it to close.
         inner.set_block_id(BlockId::Tag(BlockTag::PreConfirmed));
-        Ok(Self { inner, chain_id })
+        Self { inner, chain_id }
     }
 
     /// Sends the calls and waits for their transaction to run: the next one is checked against
@@ -75,18 +111,46 @@ impl GdAccount {
                 .await
                 .map_err(|e| format!("Execution error: {e}"))?
                 .transaction_hash;
-            let deadline = Instant::now() + RECEIPT_TIMEOUT;
-            while Instant::now() < deadline {
-                // Any error is "not yet": a node that doesn't know the hash, or a lost request.
-                if let Ok(found) = self.inner.provider().get_transaction_receipt(hash).await {
-                    return outcome(hash, found.receipt.execution_result());
-                }
-                tokio::time::sleep(RECEIPT_POLL).await;
-            }
-            // Sent, and it may still run.
-            Ok(hash)
+            wait(self.inner.provider(), hash).await
         })
     }
+}
+
+fn wallet(private_key: &str) -> Result<LocalWallet, String> {
+    let key = felt("private key", private_key)?;
+    Ok(LocalWallet::from(SigningKey::from_secret_scalar(key)))
+}
+
+/// The node at `rpc_url` and its chain id.
+fn node(rpc_url: &str) -> Result<(Node, Felt), String> {
+    let url = Url::parse(rpc_url).map_err(|e| format!("Invalid input: RPC URL: {e}"))?;
+    let provider = JsonRpcClient::new(HttpTransport::new(url));
+    let chain_id = runtime()
+        .block_on(provider.chain_id())
+        .map_err(|e| format!("Network error: {e}"))?;
+    Ok((provider, chain_id))
+}
+
+async fn is_deployed(provider: &Node, address: Felt) -> Result<bool, String> {
+    match provider.get_class_hash_at(BlockId::Tag(BlockTag::PreConfirmed), address).await {
+        Ok(_) => Ok(true),
+        Err(ProviderError::StarknetError(StarknetError::ContractNotFound)) => Ok(false),
+        Err(e) => Err(format!("Network error: {e}")),
+    }
+}
+
+/// Waits for a transaction to run.
+async fn wait(provider: &Node, hash: Felt) -> Result<Felt, String> {
+    let deadline = Instant::now() + RECEIPT_TIMEOUT;
+    while Instant::now() < deadline {
+        // Any error is "not yet": a node that doesn't know the hash, or a lost request.
+        if let Ok(found) = provider.get_transaction_receipt(hash).await {
+            return outcome(hash, found.receipt.execution_result());
+        }
+        tokio::time::sleep(RECEIPT_POLL).await;
+    }
+    // Sent, and it may still run.
+    Ok(hash)
 }
 
 /// A transaction can pass the check when it is sent and still fail when it runs.
@@ -150,6 +214,27 @@ pub unsafe extern "C" fn gd_account_new(
         Ok(Box::into_raw(Box::new(account)))
     })();
     unsafe { finish(result, error) }
+}
+
+/// Connects to the node and opens the account of this key, deploying it if needed. Null on failure.
+#[no_mangle]
+pub unsafe extern "C" fn gd_account_open(
+    rpc_url: *const c_char,
+    private_key: *const c_char,
+    class_hash: *const c_char,
+    error: *mut *mut c_char,
+) -> *mut GdAccount {
+    let result = (|| unsafe {
+        let account = GdAccount::open(text(rpc_url)?, text(private_key)?, text(class_hash)?)?;
+        Ok(Box::into_raw(Box::new(account)))
+    })();
+    unsafe { finish(result, error) }
+}
+
+/// The address as a hex felt, freed with `gd_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn gd_account_address(account: *const GdAccount) -> *mut c_char {
+    to_c(format!("{:#x}", unsafe { &*account }.inner.address()))
 }
 
 /// The chain id as a hex felt, freed with `gd_string_free`.

@@ -28,17 +28,38 @@ bool DojoAccount::create(const String& p_rpc_url, const String& p_private_key, c
     char* error = nullptr;
     GdAccount* account = gd_account_new(p_rpc_url.utf8().get_data(), p_private_key.utf8().get_data(),
                                         p_address.utf8().get_data(), &error);
-    if (!account)
-    {
-        Logger::error("DojoAccount.create failed:", take_string(error));
-        return false;
-    }
-    internal = std::shared_ptr<GdAccount>(account, gd_account_free);
-    address = "0x" + p_address.trim_prefix("0x").to_lower().lpad(64, "0");
-    chain_id = take_string(gd_account_chain_id(account));
-    return true;
+    return set_account(account, error, "create");
 #endif
 }
+
+bool DojoAccount::open(const String& p_rpc_url, const String& p_private_key, const String& p_class_hash)
+{
+    close();
+#ifdef __EMSCRIPTEN__
+    Logger::error("DojoAccount is not available in web builds.");
+    return false;
+#else
+    char* error = nullptr;
+    GdAccount* account = gd_account_open(p_rpc_url.utf8().get_data(), p_private_key.utf8().get_data(),
+                                         p_class_hash.utf8().get_data(), &error);
+    return set_account(account, error, "open");
+#endif
+}
+
+#ifndef __EMSCRIPTEN__
+bool DojoAccount::set_account(GdAccount* p_account, char* p_error, const char* p_method)
+{
+    if (!p_account)
+    {
+        Logger::error(String("DojoAccount.") + p_method + " failed:", take_string(p_error));
+        return false;
+    }
+    internal = std::shared_ptr<GdAccount>(p_account, gd_account_free);
+    address = "0x" + take_string(gd_account_address(p_account)).trim_prefix("0x").lpad(64, "0");
+    chain_id = take_string(gd_account_chain_id(p_account));
+    return true;
+}
+#endif
 
 void DojoAccount::close()
 {
@@ -98,6 +119,7 @@ String DojoAccount::execute_single(const String& contract_address, const String&
 void DojoAccount::_bind_methods()
 {
     ClassDB::bind_method(D_METHOD("create", "rpc_url", "private_key", "address"), &DojoAccount::create);
+    ClassDB::bind_method(D_METHOD("open", "rpc_url", "private_key", "class_hash"), &DojoAccount::open);
     ClassDB::bind_method(D_METHOD("is_valid"), &DojoAccount::is_valid);
     ClassDB::bind_method(D_METHOD("close"), &DojoAccount::close);
     ClassDB::bind_method(D_METHOD("get_address"), &DojoAccount::get_address);

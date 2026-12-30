@@ -14,6 +14,8 @@ struct GdCall
 
 extern "C" {
 GdAccount* gd_account_new(const char* rpc_url, const char* private_key, const char* address, char** error);
+GdAccount* gd_account_open(const char* rpc_url, const char* private_key, const char* class_hash, char** error);
+char* gd_account_address(const GdAccount* account);
 char* gd_account_chain_id(const GdAccount* account);
 char* gd_account_execute(const GdAccount* account, const GdCall* calls, size_t calls_len, char** error);
 void gd_account_free(GdAccount* account);

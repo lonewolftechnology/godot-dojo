@@ -11,7 +11,7 @@
 
 using namespace godot;
 
-/// A plain Starknet account (address and private key), for local chains, bots and tests.
+/// A plain Starknet account, signing with a private key the game holds.
 class DojoAccount : public Node {
     GDCLASS(DojoAccount, Node)
 
@@ -19,11 +19,14 @@ class DojoAccount : public Node {
     String address;
     String chain_id;
 
+    bool set_account(GdAccount *p_account, char *p_error, const char *p_method);
+
 public:
     DojoAccount() = default;
     ~DojoAccount() override = default;
 
     bool create(const String &p_rpc_url, const String &p_private_key, const String &p_address);
+    bool open(const String &p_rpc_url, const String &p_private_key, const String &p_class_hash);
     bool is_valid() const { return internal != nullptr; }
     void close();
 

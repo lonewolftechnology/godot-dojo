@@ -4,8 +4,9 @@
 		A plain Starknet account: an address and its private key.
 	</brief_description>
 	<description>
-		Signs transactions locally, with no browser login. Meant for local chains, bots and automated tests, such as with Katana's predeployed accounts. For players, use [DojoSessionAccount]: a private key shipped with a game or saved in the clear isn't safe.
-		[method create] and [method execute] wait for the node, so call them from a thread if the game shouldn't stall. Not available in web builds.
+		Signs transactions locally, with no browser login. [method create] uses an account that exists, such as Katana's predeployed ones. [method open] gives each key an account of its own, for games that keep a key for the player.
+		Whoever has the key has the account: never ship one with a game, and don't use this for accounts that hold anything of value.
+		[method create], [method open] and [method execute] wait for the node, so call them from a thread if the game shouldn't stall. Not available in web builds.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -53,10 +54,20 @@
 				The node's chain id, as a hexadecimal felt.
 			</description>
 		</method>
+		<method name="open">
+			<return type="bool" />
+			<param index="0" name="rpc_url" type="String" />
+			<param index="1" name="private_key" type="String" />
+			<param index="2" name="class_hash" type="String" />
+			<description>
+				Connects to the node at [param rpc_url] and opens the account of [param private_key], deploying it first if it isn't on the chain. Returns whether it worked. The same key and class always give the same address: see [method get_address].
+				[param class_hash] is an account class already declared there, whose constructor takes only the public key, such as OpenZeppelin's. The account pays for its own deployment, so on a chain that charges fees it needs funds at that address first.
+			</description>
+		</method>
 		<method name="is_valid" qualifiers="const">
 			<return type="bool" />
 			<description>
-				Whether [method create] worked.
+				Whether [method create] or [method open] worked.
 			</description>
 		</method>
 	</methods>
