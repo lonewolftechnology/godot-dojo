@@ -95,7 +95,7 @@ String DojoAccount::execute(const TypedArray<Dictionary>& calls) const
     }
 
     char* error = nullptr;
-    char* hash = gd_account_execute(account.get(), c_calls.data(), c_calls.size(), &error);
+    char* hash = gd_account_execute(account.get(), c_calls.data(), c_calls.size(), gas_limit, &error);
     if (!hash)
     {
         const String message = take_string(error);
@@ -127,4 +127,7 @@ void DojoAccount::_bind_methods()
     ClassDB::bind_method(D_METHOD("execute", "calls"), &DojoAccount::execute);
     ClassDB::bind_method(D_METHOD("execute_single", "contract_address", "entrypoint", "calldata"),
                          &DojoAccount::execute_single);
+    ClassDB::bind_method(D_METHOD("set_gas_limit", "limit"), &DojoAccount::set_gas_limit);
+    ClassDB::bind_method(D_METHOD("get_gas_limit"), &DojoAccount::get_gas_limit);
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "gas_limit"), "set_gas_limit", "get_gas_limit");
 }

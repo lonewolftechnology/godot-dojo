@@ -18,6 +18,7 @@ class DojoAccount : public Node {
     std::shared_ptr<GdAccount> internal;
     String address;
     String chain_id;
+    int64_t gas_limit = 0;
 
     bool set_account(GdAccount *p_account, char *p_error, const char *p_method);
 
@@ -29,6 +30,9 @@ public:
     bool open(const String &p_rpc_url, const String &p_private_key, const String &p_class_hash);
     bool is_valid() const { return internal != nullptr; }
     void close();
+
+    void set_gas_limit(int64_t p_limit) { gas_limit = p_limit > 0 ? p_limit : 0; }
+    int64_t get_gas_limit() const { return gas_limit; }
 
     String get_address() const { return address; }
     String get_chain_id() const { return chain_id; }

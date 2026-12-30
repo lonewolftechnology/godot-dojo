@@ -101,12 +101,22 @@ impl GdAccount {
     }
 
     /// Sends the calls and waits for their transaction to run: the next one is checked against
-    /// the chain's state when it is sent, so it has to see what this one did.
-    fn execute(&self, calls: Vec<Call>) -> Result<Felt, String> {
+    /// the chain's state when it is sent, so it has to see what this one did. With a `gas_limit` it
+    /// offers no fee, and the node isn't asked to estimate one, for which it would run the calls too.
+    fn execute(&self, calls: Vec<Call>, gas_limit: u64) -> Result<Felt, String> {
         runtime().block_on(async {
-            let hash = self
-                .inner
-                .execute_v3(calls)
+            let mut execution = self.inner.execute_v3(calls);
+            if gas_limit > 0 {
+                execution = execution
+                    .l1_gas(gas_limit)
+                    .l1_gas_price(0)
+                    .l2_gas(gas_limit)
+                    .l2_gas_price(0)
+                    .l1_data_gas(gas_limit)
+                    .l1_data_gas_price(0)
+                    .tip(0);
+            }
+            let hash = execution
                 .send()
                 .await
                 .map_err(|e| format!("Execution error: {e}"))?
@@ -244,12 +254,14 @@ pub unsafe extern "C" fn gd_account_chain_id(account: *const GdAccount) -> *mut 
 }
 
 /// Signs and sends the calls as one transaction and waits for it to run (10 s at most). Returns
-/// its hash, or null on failure.
+/// its hash, or null on failure. `gas_limit`: 0 to estimate the fee and pay it, or for chains without fees,
+/// the most gas it can use.
 #[no_mangle]
 pub unsafe extern "C" fn gd_account_execute(
     account: *const GdAccount,
     calls: *const GdCall,
     calls_len: usize,
+    gas_limit: u64,
     error: *mut *mut c_char,
 ) -> *mut c_char {
     let result = (|| unsafe {
@@ -262,7 +274,7 @@ pub unsafe extern "C" fn gd_account_execute(
             }
             parsed.push(call(text(c.contract_address)?, text(c.entrypoint)?, &calldata)?);
         }
-        let hash = (*account).execute(parsed)?;
+        let hash = (*account).execute(parsed, gas_limit)?;
         Ok(to_c(format!("{hash:#x}")))
     })();
     unsafe { finish(result, error) }

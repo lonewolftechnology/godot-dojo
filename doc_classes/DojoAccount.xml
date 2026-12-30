@@ -71,4 +71,9 @@
 			</description>
 		</method>
 	</methods>
+	<members>
+		<member name="gas_limit" type="int" setter="set_gas_limit" getter="get_gas_limit" default="0">
+			For chains that charge no fees: the most gas a transaction can use. The node is then not asked to estimate a fee, for which it runs the calls once more, so transactions are faster and cost it half the work. The transaction offers to pay nothing, so other chains refuse it. With [code]0[/code] the fee is estimated and paid.
+		</member>
+	</members>
 </class>
