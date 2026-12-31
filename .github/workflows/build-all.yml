@@ -6,6 +6,7 @@ on:
       - "v*"
     branches:
       - "main"
+      - "feature/plain-account"
 
 env:
   CARGO_TERM_COLOR: always
