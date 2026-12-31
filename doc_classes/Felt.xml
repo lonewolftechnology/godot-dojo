@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Felt" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		A Starknet field element ([code]felt252[/code]).
+	</brief_description>
+	<description>
+		What models' [code]felt252[/code] members come as. They hold numbers, hashes or Cairo short strings (up to 31 ASCII characters).
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="from_string" qualifiers="static">
+			<return type="Felt" />
+			<param index="0" name="value" type="String" />
+			<description>
+				Creates a Felt from a number written in hexadecimal (with [code]0x[/code]) or decimal. For a short string, pass it through [method GodotDojoHelper.encode_hex] first.
+			</description>
+		</method>
+		<method name="to_short_string" qualifiers="const">
+			<return type="String" />
+			<description>
+				Reads the value as a Cairo short string.
+			</description>
+		</method>
+		<method name="to_string" qualifiers="const">
+			<return type="String" />
+			<description>
+				The value in hexadecimal, with [code]0x[/code].
+			</description>
+		</method>
+	</methods>
+</class>

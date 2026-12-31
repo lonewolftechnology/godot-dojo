@@ -26,6 +26,7 @@
 #include "ref_counted/dojo_utilities/big_int/i128.hpp"
 #include "ref_counted/dojo_utilities/big_int/u128.hpp"
 #include "ref_counted/dojo_utilities/big_int/u256.hpp"
+#include "ref_counted/dojo_utilities/felt.hpp"
 #include "tools/godot_helper.hpp"
 #include "tools/controller_helper.h"
 #include "tools/shutdown_gate.hpp"
@@ -69,6 +70,7 @@ void initialize_godotdojo_module(ModuleInitializationLevel p_level) {
         GDREGISTER_CLASS(I128)
         GDREGISTER_CLASS(U128)
         GDREGISTER_CLASS(U256)
+        GDREGISTER_CLASS(Felt)
 
         // Clauses
         GDREGISTER_CLASS(DojoClause);
